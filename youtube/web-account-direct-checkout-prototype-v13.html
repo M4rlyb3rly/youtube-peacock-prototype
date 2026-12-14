@@ -1269,7 +1269,7 @@
 
   function webChangeBasePlanV02() {
     function planCard(p) {
-      var displayName = p.id === "bridge" ? "Premium Monthly Offer" : p.name;
+      var displayName = p.id === "bridge" ? "Premium Monthly" : p.name;
       var priceHtml = p.active
         ? '<strong>' + (s.partner === "comcast" ? "Managed by Xfinity" : "Managed by Instacart") + '</strong>'
         : ((p.was ? "<s>" + esc(p.was) + "</s>" : "") + esc(p.price + p.cadence));
