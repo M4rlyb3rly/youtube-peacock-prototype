@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wholesale lapsing prototype: 3P-to-Direct continuation (v15)</title>
+<style>
+  :root {
+    --bg: #14161a;
+    --panel: #1b1e24;
+    --panel-2: #22262e;
+    --line: #2f343d;
+    --text: #e8eaee;
+    --muted: #9aa1ad;
+    --accent: #4c8dff;
+    --accent-text: #ffffff;
+    --warn-bg: #2b2616;
+    --warn-line: #6b5a1e;
+    --ok-bg: #16281d;
+    --ok-line: #2f6b44;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .layout { display: grid; grid-template-columns: 280px 1fr 300px; min-height: 100vh; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 20px; }
+  aside.right { border-right: 0; border-left: 1px solid var(--line); }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 8px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12px; margin: 0; }
+  label.field { display: block; margin-bottom: 12px; font-size: 12px; color: var(--muted); }
+  select, input[type=text] {
+    width: 100%; margin-top: 4px; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit;
+  }
+  button {
+    font: inherit; cursor: pointer; border-radius: 6px; padding: 8px 14px;
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  button.primary:disabled { opacity: .4; cursor: not-allowed; }
+  button.ghost { background: transparent; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  main { padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; overflow: auto; }
+  .stage { width: 100%; max-width: 860px; }
+  .stage.wide { max-width: 1000px; }
+  .caption { color: var(--muted); font-size: 12px; text-align: center; max-width: 860px; }
+
+  /* browser frame */
+  .browser { border: 1px solid var(--line); border-radius: var(--radius); background: #000; overflow: hidden; }
+  .browser-bar { background: #0b0b0b; border-bottom: 1px solid var(--line); padding: 8px 12px; font-size: 12px; color: var(--muted); }
+
+  /* tv */
+  .tv { border: 10px solid #0a0b0d; border-radius: 10px; aspect-ratio: 16 / 9; position: relative; overflow: hidden; background: #0c1018; }
+  .tv .show { position: absolute; inset: 0; background: repeating-linear-gradient(135deg, #10151f 0 24px, #0e121b 24px 48px); display: flex; align-items: flex-end; padding: 18px; color: var(--muted); font-size: 12px; }
+  .tv .notice { position: absolute; right: 5%; top: 8%; bottom: 8%; width: 46%; background: rgba(20,22,26,.96); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+  .tv .notice h4 { font-size: 18px; margin: 0; }
+  .qr { width: 110px; height: 110px; background: #fff; padding: 6px; border-radius: 4px; }
+  .pill { position: absolute; right: 5%; top: 6%; background: rgba(20,22,26,.9); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 12px; }
+
+  /* iap */
+  .device { width: 360px; margin: 0 auto; border: 10px solid #0a0b0d; border-radius: 28px; aspect-ratio: 9 / 16; background: #0c1018; position: relative; overflow: hidden; }
+  .device .show { position: absolute; inset: 0; background: repeating-linear-gradient(135deg, #10151f 0 24px, #0e121b 24px 48px); display: flex; align-items: flex-start; padding: 28px 18px; color: var(--muted); font-size: 12px; }
+  .toast { position: absolute; left: 12px; right: 12px; bottom: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
+  .toast p { margin: 0 0 10px; }
+
+  /* log */
+  .log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow: auto; }
+  .log li { border: 1px solid var(--line); background: var(--panel-2); border-radius: 6px; padding: 8px 10px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .log li .t { color: var(--muted); display: block; font-size: 11px; }
+  .note { font-size: 12px; color: var(--muted); border-left: 2px solid var(--line); padding-left: 10px; margin-top: 12px; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } aside, aside.right { border: 0; } }
+</style>
+<style id="peacock-theme">
+  /*
+    Peacock-style presentation for the customer-facing surfaces (inside #stage).
+    Web follows the current Peacock account page layout: dark header band with title and tabs,
+    light content area, purple promo banner, subscription and quick-link panels, promo cards,
+    and a Need Help column. Colors and spacing are estimates from screenshots.
+  */
+  #stage {
+    --pk-surface-2: #1f1f1f;
+    --pk-muted: #b3b3b3;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #fff;
+  }
+  #stage .muted { color: var(--pk-muted); }
+
+  /* TV and IAP buttons */
+  #stage button {
+    font-family: inherit; font-weight: 600; font-size: 15px;
+    border-radius: 999px; padding: 11px 28px; min-height: 44px;
+    border: 2px solid #ffffff; background: transparent; color: #ffffff;
+    transition: background-color .15s, color .15s, opacity .15s;
+  }
+  #stage button:hover:not(:disabled) { background: rgba(255,255,255,.12); }
+  #stage button:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
+
+  /* TV */
+  #stage .tv { border-color: #000; border-radius: 12px; background: #000; }
+  #stage .tv .show { background: linear-gradient(0deg, #000 0%, #0a0a0a 100%); color: var(--pk-muted); }
+  #stage .tv .notice { background: rgba(0,0,0,.92); border: 1px solid #444; border-radius: 16px; padding: 26px; gap: 14px; }
+  #stage .tv .notice h4 { font-size: 22px; line-height: 1.25; }
+  #stage .tv .notice button { font-size: 14px; padding: 8px 16px; min-height: 38px; white-space: nowrap; }
+  #stage .tv .notice .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  #stage .qr { border-radius: 8px; width: 120px; height: 120px; }
+  #stage .pill { background: rgba(0,0,0,.9); border: 1px solid #555; color: #fff; font-weight: 600; }
+
+  /* IAP */
+  #stage .device { border-color: #000; background: #000; }
+  #stage .device .show { background: linear-gradient(0deg, #000 0%, #0a0a0a 100%); }
+  #stage .toast { background: var(--pk-surface-2); border: 0; border-radius: 14px; padding: 16px; color: #fff; }
+  #stage .toast p { font-weight: 600; margin-bottom: 12px; }
+  #stage .toast button { padding: 8px 20px; min-height: 36px; font-size: 14px; }
+
+  /* ---------- web: account page look ---------- */
+  #stage .web {
+    background: #f4f4f4; color: #141414; min-height: 640px;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  #stage .web .web-hdr { background: #1c1e21; color: #fff; padding: 24px 40px 0; }
+  #stage .web .web-title { font-size: 40px; font-weight: 400; letter-spacing: -.01em; margin: 0; }
+  #stage .web .web-tabs { display: flex; gap: 26px; margin-top: 22px; overflow-x: auto; }
+  #stage .web .web-tabs span { font-size: 14px; font-weight: 600; color: #c4c4c4; padding: 10px 0 12px; border-bottom: 3px solid transparent; white-space: nowrap; }
+  #stage .web .web-tabs span.on { color: #fff; border-bottom-color: #fff; }
+  #stage .web .web-body { padding: 28px 40px 44px; }
+
+  #stage .web .web-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 40px; align-items: start; }
+  #stage .web .web-main { min-width: 0; }
+  #stage .web .label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #141414; margin: 0 0 10px; }
+  #stage .web .panel { background: #fff; border-radius: 8px; padding: 24px; }
+  #stage .web .panel .section + .section { margin-top: 26px; }
+  #stage .web .list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #d9d9d9; border-radius: 6px; padding: 14px 16px; margin-bottom: 8px; font-size: 15px; font-weight: 600; background: #fff; }
+  #stage .web .list-row[data-go] { cursor: pointer; }
+  #stage .web .list-row[data-go]:hover { background: #fafafa; }
+  #stage .web .list-row .sub { display: block; font-size: 13px; font-weight: 400; color: #5f6368; margin-top: 2px; }
+  #stage .web .list-row.danger { color: #d7263d; }
+  #stage .web .chev { display: inline-flex; color: #141414; flex: none; }
+  #stage .web .list-row.danger .chev { color: #d7263d; }
+  #stage .web .promo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; }
+  #stage .web .promo { border: 1px solid #d9d9d9; background: #f8f8f8; border-radius: 8px; padding: 16px; }
+  #stage .web .ptag { display: inline-block; background: #f7d43a; color: #141414; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
+  #stage .web .promo h5 { font-size: 16px; margin: 10px 0 6px; font-weight: 700; }
+  #stage .web .promo p { font-size: 13px; line-height: 1.45; margin: 0 0 6px; color: #2b2b2b; }
+  #stage .web .promo p.fine { font-size: 11px; color: #5f6368; }
+
+  #stage .web .promo-banner { background: #6a3fd9; color: #fff; border-radius: 8px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; font-size: 14px; line-height: 1.4; }
+  #stage .web .promo-banner strong { display: block; font-size: 15px; }
+
+  #stage .web .help h4 { font-size: 18px; font-weight: 700; margin: 0 0 14px; }
+  #stage .web .faq { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.4; padding: 9px 0; color: #141414; }
+  #stage .web .faq svg { color: #0e6b7a; margin-top: 3px; flex: none; }
+  #stage .web .faq-link { color: #0e6b7a; font-size: 14px; font-weight: 600; margin-top: 12px; }
+
+  /* web buttons */
+  #stage .web button { font-family: inherit; font-size: 14px; font-weight: 600; border-radius: 999px; padding: 10px 22px; min-height: 42px; border: 2px solid #141414; background: #141414; color: #fff; cursor: pointer; }
+  #stage .web button:hover:not(:disabled) { background: #333; border-color: #333; }
+  #stage .web button:disabled { opacity: .35; cursor: not-allowed; }
+  #stage .web button:focus-visible { outline: 3px solid #0e6b7a; outline-offset: 3px; }
+  #stage .web button.ghost { background: transparent; border-color: transparent; color: #141414; text-decoration: underline; padding-left: 6px; padding-right: 6px; }
+  #stage .web button.ghost:hover:not(:disabled) { background: transparent; color: #000; }
+  #stage .web button.primary { background: #141414; border-color: #141414; color: #fff; }
+  #stage .web .promo-banner button { background: rgba(0,0,0,.28); border-color: transparent; color: #fff; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; padding: 10px 18px; white-space: nowrap; }
+  #stage .web .promo-banner button:hover:not(:disabled) { background: rgba(0,0,0,.42); border-color: transparent; }
+
+  /* web checkout steps */
+  #stage .web .page { display: flex; flex-direction: column; gap: 18px; max-width: 760px; margin: 0 auto; }
+  #stage .web .page h3 { font-size: 30px; font-weight: 700; margin: 0; letter-spacing: -.01em; }
+  #stage .web .steps { display: flex; gap: 6px; font-size: 12px; }
+  #stage .web .steps .step { flex: 1; padding-top: 10px; border-top: 4px solid #d9d9d9; text-transform: uppercase; letter-spacing: .06em; color: #7a7a7a; font-weight: 600; }
+  #stage .web .steps .step.on { border-top-color: #141414; color: #141414; }
+  #stage .web .plan-card { background: #fff; border: 2px solid #141414; border-radius: 8px; padding: 20px 22px; color: #141414; }
+  #stage .web .plan-card .plan-title { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #stage .web .plan-card .price { font-size: 28px; font-weight: 700; margin: 10px 0 6px; }
+  #stage .web .plan-card .price small { font-size: 15px; font-weight: 400; color: #5f6368; }
+  #stage .web .plan-card .price s { font-size: 18px; font-weight: 400; color: #7a7a7a; margin-right: 6px; }
+  #stage .web .choice { display: block; background: #fff; border: 2px solid #d9d9d9; border-radius: 8px; padding: 18px; cursor: pointer; color: #141414; }
+  #stage .web .choice:hover { border-color: #9a9a9a; }
+  #stage .web .choice.selected { border-color: #141414; }
+  #stage .web .choice input { accent-color: #141414; width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; }
+  #stage .web .choice strong { font-size: 15px; }
+  #stage .web .choice .price { font-size: 26px; font-weight: 700; margin: 10px 0 6px; }
+  #stage .web .choice .price small { font-size: 14px; font-weight: 400; color: #5f6368; }
+  #stage .web .choice .price s { font-size: 16px; font-weight: 400; color: #7a7a7a; }
+  #stage .web .card { background: #fff; border-radius: 8px; padding: 20px 22px; }
+  #stage .web .summary { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; }
+  #stage .web .summary dt { color: #5f6368; }
+  #stage .web .summary dd { margin: 0; text-align: right; font-weight: 600; }
+  #stage .web .tag { display: inline-block; font-size: 12px; padding: 2px 10px; border: 1px solid #bbb; border-radius: 999px; color: #444; margin-left: 6px; }
+  #stage .web .plan-card .tag { background: #f7d43a; border-color: transparent; color: #141414; font-weight: 700; margin-left: 0; }
+  #stage .web .formgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  #stage .web .formgrid .full { grid-column: 1 / -1; }
+  #stage .web .formgrid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #5f6368; }
+  #stage .web input[type=text] { background: #fff; border: 1px solid #aaa; border-radius: 6px; color: #141414; padding: 10px; font: inherit; }
+  #stage .web input[type=checkbox] { accent-color: #141414; width: 18px; height: 18px; flex: none; }
+  #stage .web .row { display: flex; gap: 12px; align-items: center; }
+  #stage .web .row.between { justify-content: space-between; }
+  #stage .web .notice-ok { background: #fff; border-left: 4px solid #1e8e4e; border-radius: 8px; padding: 18px 22px; }
+  #stage .web .notice-ok strong { display: block; font-size: 17px; margin-bottom: 4px; }
+  #stage .web .notice-ok span { color: #5f6368; }
+  #stage .web .page .muted { color: #5f6368; }
+
+  /* ---------- Shared standalone flow header (Checkout & Success in Web Account-Direct to Checkout) ---------- */
+  #stage .flow-nav {
+    background: #000; color: #fff; padding: 14px 36px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  #stage .flow-brand {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 20px; font-weight: 700; letter-spacing: -.02em; text-transform: lowercase;
+  }
+  #stage .flow-nav-right {
+    display: flex; align-items: center; gap: 14px; font-size: 12px; color: #d6d6d6;
+  }
+  #stage .flow-nav-link,
+  #stage .web button.flow-nav-link {
+    background: transparent; border: 0; color: #d6d6d6; font-size: 12px; font-weight: 500;
+    padding: 4px 6px; min-height: auto; border-radius: 4px; cursor: pointer;
+  }
+  #stage .flow-nav-link:hover,
+  #stage .web button.flow-nav-link:hover:not(:disabled) {
+    color: #fff; background: transparent; border-color: transparent;
+  }
+  #stage .flow-avatar,
+  #stage .web button.flow-avatar {
+    width: 30px; height: 30px; min-height: 30px; padding: 0; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #2d9cf5, #0c2b66 75%);
+    border: 1px solid #3c4a6b; display: grid; place-items: center;
+    font-size: 12px; font-weight: 700; color: #fff; cursor: pointer;
+  }
+  #stage .flow-avatar:hover,
+  #stage .web button.flow-avatar:hover:not(:disabled) {
+    border-color: #fff; background: radial-gradient(circle at 35% 35%, #4cb0ff, #143d8a 75%);
+  }
+  #stage .flow-hdr {
+    background: #1c1e21; color: #fff; padding: 26px 88px;
+  }
+  #stage .flow-hdr h1 {
+    font-size: 36px; font-weight: 700; margin: 0; letter-spacing: -.01em;
+  }
+
+  /* ---------- web: Success screen (Web Account-Direct to Checkout) ---------- */
+  #stage .web-success {
+    background: #f2f2f2; color: #141414;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  #stage .web-success .succ-body {
+    padding: 36px 24px 42px; display: flex; justify-content: center;
+  }
+  #stage .web-success .succ-card {
+    background: #fff; border-radius: 10px; padding: 34px 36px 32px;
+    width: 100%; max-width: 520px; box-shadow: 0 2px 10px rgba(0,0,0,.04);
+  }
+  #stage .web-success .succ-card h2 {
+    font-size: 28px; line-height: 1.2; font-weight: 700; color: #000;
+    text-transform: none; letter-spacing: -.015em; margin: 0 0 22px;
+  }
+  #stage .web-success .succ-field-label {
+    font-size: 11px; font-weight: 700; letter-spacing: .07em;
+    text-transform: uppercase; color: #5f6368; margin: 0 0 4px;
+  }
+  #stage .web-success .succ-field-val {
+    font-size: 14px; color: #141414; margin: 0;
+  }
+  #stage .web-success .succ-divider {
+    border: 0; border-top: 1px solid #e5e5e5; margin: 16px 0;
+  }
+  #stage .web-success .succ-plan-name {
+    font-size: 15px; font-weight: 700; color: #000; margin: 2px 0 4px;
+  }
+  #stage .web-success .succ-plan-sub {
+    font-size: 13px; color: #2b2b2b; margin: 0;
+  }
+  #stage .web-success .succ-actions {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 24px;
+  }
+  #stage .web-success button.succ-cta {
+    background: #f8c90f; border: 2px solid #f8c90f; color: #000;
+    border-radius: 999px; padding: 10px 24px; min-height: 40px;
+    font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  }
+  #stage .web-success button.succ-cta:hover {
+    background: #e7ba08; border-color: #e7ba08;
+  }
+  #stage .web-success button.succ-back {
+    background: transparent; border: 0; color: #4a4a4a; font-size: 13px;
+    font-weight: 600; text-decoration: underline; padding: 6px 4px; min-height: auto;
+  }
+  #stage .web-success button.succ-back:hover { color: #000; background: transparent; }
+
+  /* 6-tile content showcase strip */
+  #stage .web-success .succ-tiles {
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+    background: #000;
+  }
+  #stage .web-success .succ-tile {
+    position: relative; aspect-ratio: 3 / 4.4; overflow: hidden;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    padding: 14px 12px; color: #fff;
+  }
+  #stage .web-success .succ-tile::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(0,0,0,0) 42%, rgba(0,0,0,.84) 100%);
+    pointer-events: none;
+  }
+  #stage .web-success .succ-tile-art {
+    position: absolute; inset: 0; opacity: .32;
+    background: radial-gradient(circle at 50% 30%, rgba(255,255,255,.55), transparent 58%);
+  }
+  #stage .web-success .succ-tile-cat {
+    position: relative; z-index: 1; font-size: 15px; font-weight: 700; line-height: 1.15;
+  }
+  #stage .web-success .succ-tile-show {
+    position: relative; z-index: 1; font-size: 9px; font-weight: 600;
+    letter-spacing: .07em; text-transform: uppercase; color: #d0d0d0; margin-top: 4px;
+  }
+
+  /* dark footer */
+  #stage .web-success .succ-footer {
+    background: #000; color: #9a9a9a; padding: 26px 36px 28px; font-size: 11px;
+  }
+  #stage .web-success .succ-footer-top {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap;
+  }
+  #stage .web-success .succ-links {
+    display: flex; flex-wrap: wrap; gap: 10px 18px; max-width: 680px; color: #c7c7c7;
+  }
+  #stage .web-success .succ-socials {
+    display: flex; gap: 10px; align-items: center;
+  }
+  #stage .web-success .succ-soc {
+    width: 24px; height: 24px; border-radius: 50%; background: #c7c7c7; color: #000;
+    display: grid; place-items: center; font-size: 11px; font-weight: 700;
+  }
+  #stage .web-success .succ-copy {
+    margin-top: 18px; font-size: 10px; color: #7a7a7a;
+  }
+  @media (max-width: 780px) {
+    #stage .flow-hdr { padding: 22px 24px; }
+    #stage .web-success .succ-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+
+  /* ---------- web: Sign in screen (Web Account-Direct to Checkout) ---------- */
+  #stage .web-signin {
+    background: #f2f2f2; color: #141414;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  #stage .web-signin .si-nav-btn {
+    border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; padding: 7px 14px; min-height: 30px; cursor: pointer;
+  }
+  #stage .web-signin .si-nav-signin {
+    background: #222428; border: 1px solid #35383e; color: #fff;
+  }
+  #stage .web-signin .si-nav-signin:hover { background: #2f3238; }
+  #stage .web-signin .si-nav-start {
+    background: #f8c90f; border: 1px solid #f8c90f; color: #000;
+  }
+  #stage .web-signin .si-nav-start:hover { background: #e7ba08; border-color: #e7ba08; }
+  #stage .web-signin .si-body {
+    padding: 40px 24px 48px; display: flex; justify-content: center;
+  }
+  #stage .web-signin .si-card {
+    background: #fff; border-radius: 8px; padding: 28px 26px 26px;
+    width: 100%; max-width: 430px; box-shadow: 0 2px 10px rgba(0,0,0,.04);
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  #stage .web-signin .si-field {
+    border: 1px solid #2e7d32; border-radius: 5px; padding: 7px 12px 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: #fff;
+  }
+  #stage .web-signin .si-field-inner { flex: 1; min-width: 0; }
+  #stage .web-signin .si-field-label {
+    display: block; font-size: 10px; color: #4a4a4a; margin-bottom: 2px;
+  }
+  #stage .web-signin .si-field input {
+    width: 100%; border: 0; padding: 0; margin: 0; background: transparent;
+    color: #141414; font-size: 13px; font-weight: 600; outline: none;
+  }
+  #stage .web-signin .si-icons { display: flex; align-items: center; gap: 8px; flex: none; }
+  #stage .web-signin .si-check {
+    width: 16px; height: 16px; border-radius: 50%; background: #1e7e34; color: #fff;
+    display: grid; place-items: center; font-size: 10px; font-weight: 700;
+  }
+  #stage .web-signin .si-eye {
+    background: transparent; border: 0; color: #5f6368; padding: 2px; min-height: auto;
+    display: inline-flex; align-items: center; cursor: pointer;
+  }
+  #stage .web-signin .si-eye:hover { color: #141414; background: transparent; }
+  #stage .web-signin .si-keep {
+    display: flex; align-items: center; gap: 8px; font-size: 12px; color: #2b2b2b; margin: 2px 0;
+  }
+  #stage .web-signin .si-keep input { accent-color: #5b4bd6; width: 15px; height: 15px; margin: 0; }
+  #stage .web-signin button.si-primary {
+    width: 100%; background: linear-gradient(180deg, #ffda1a 0%, #f5b301 100%);
+    border: 0; color: #000; border-radius: 999px; padding: 11px 20px; min-height: 42px;
+    font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  }
+  #stage .web-signin button.si-primary:hover { filter: brightness(.96); }
+  #stage .web-signin .si-help-links {
+    display: flex; flex-direction: column; gap: 8px; margin: 2px 0;
+  }
+  #stage .web-signin .si-help-links a {
+    color: #0e6b7a; font-size: 12px; font-weight: 500; text-decoration: none; cursor: pointer;
+  }
+  #stage .web-signin .si-help-links a:hover { text-decoration: underline; }
+  #stage .web-signin .si-or {
+    display: flex; align-items: center; gap: 12px; color: #141414;
+    font-size: 12px; font-weight: 700; margin: 2px 0;
+  }
+  #stage .web-signin .si-or::before,
+  #stage .web-signin .si-or::after {
+    content: ""; flex: 1; height: 1px; background: #e2e2e2;
+  }
+  #stage .web-signin button.si-secondary {
+    width: 100%; background: #e8e8e8; border: 0; color: #141414;
+    border-radius: 999px; padding: 11px 20px; min-height: 42px;
+    font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  }
+  #stage .web-signin button.si-secondary:hover { background: #dcdcdc; }
+  #stage .si-footer {
+    background: #000; color: #9a9a9a; padding: 24px 36px 28px; font-size: 11px;
+  }
+  #stage .si-lang {
+    display: inline-flex; align-items: center; justify-content: space-between; gap: 18px;
+    border: 1px solid #3a3d42; border-radius: 5px; padding: 6px 12px;
+    background: #141619; color: #fff; margin-bottom: 22px; min-width: 124px;
+  }
+  #stage .si-lang small { display: block; font-size: 9px; color: #9a9a9a; }
+  #stage .si-lang strong { font-size: 12px; font-weight: 600; }
+  #stage .si-footer-top {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap;
+  }
+  #stage .si-links {
+    display: flex; flex-wrap: wrap; gap: 10px 18px; max-width: 680px; color: #c7c7c7;
+  }
+  #stage .si-socials {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap; max-width: 110px;
+  }
+  #stage .si-soc {
+    width: 24px; height: 24px; border-radius: 50%; background: #c7c7c7; color: #000;
+    display: grid; place-items: center; font-size: 11px; font-weight: 700;
+  }
+  #stage .si-copy {
+    margin-top: 20px; font-size: 10px; color: #7a7a7a;
+  }
+
+  /* ---------- web: Payment Details Checkout screen (Web Account-Direct to Checkout) ---------- */
+  #stage .web-checkout-pd {
+    background: #f2f2f2; color: #141414;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  #stage .web-checkout-pd .pd-body {
+    padding: 32px 24px 44px; display: flex; justify-content: center;
+  }
+  #stage .web-checkout-pd .pd-card {
+    background: #fff; border-radius: 10px; padding: 28px 30px 30px;
+    width: 100%; max-width: 780px; box-shadow: 0 2px 10px rgba(0,0,0,.04);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 32px;
+  }
+  #stage .web-checkout-pd .pd-col-right {
+    border-left: 1px solid #e6e6e6; padding-left: 32px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  #stage .web-checkout-pd .pd-col-left {
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  #stage .web-checkout-pd .pd-label {
+    font-size: 11px; font-weight: 700; letter-spacing: .07em;
+    text-transform: uppercase; color: #5f6368; margin: 0;
+  }
+  #stage .web-checkout-pd .pd-sec-box {
+    background: #f5f5f5; border-radius: 8px; padding: 14px 16px;
+    display: flex; gap: 12px; align-items: flex-start;
+    font-size: 12px; line-height: 1.45; color: #2b2b2b;
+  }
+  #stage .web-checkout-pd .pd-sec-box svg { flex: none; margin-top: 2px; color: #4a4a4a; }
+  #stage .web-checkout-pd .pd-link {
+    color: #0e6b7a; text-decoration: none; font-weight: 500; cursor: pointer;
+  }
+  #stage .web-checkout-pd .pd-link:hover { text-decoration: underline; }
+  #stage .web-checkout-pd .pd-masked {
+    display: flex; flex-direction: column; gap: 5px;
+    font-size: 12px; letter-spacing: .08em; color: #141414; font-weight: 700;
+    margin-top: -6px;
+  }
+  #stage .web-checkout-pd .pd-pm-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  #stage .web-checkout-pd .pd-addr {
+    font-size: 12.5px; line-height: 1.5; font-weight: 700; color: #141414;
+  }
+  #stage .web-checkout-pd .pd-card-block {
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  #stage .web-checkout-pd .pd-card-row {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12.5px; font-weight: 700; color: #141414;
+  }
+  #stage .web-checkout-pd .pd-visa {
+    font-style: italic; font-weight: 900; font-size: 16px; letter-spacing: -.03em;
+    color: #1a1f71; line-height: 1;
+  }
+  #stage .web-checkout-pd .pd-visa span { color: #f7b600; }
+  #stage .web-checkout-pd .pd-exp {
+    font-size: 12.5px; font-weight: 700; color: #141414;
+  }
+  #stage .web-checkout-pd .pd-gift {
+    border: 1px solid #dcdcdc; border-radius: 6px; padding: 12px 14px;
+    display: flex; align-items: center; gap: 10px; font-size: 12px; color: #2b2b2b;
+    margin-top: 6px;
+  }
+  #stage .web-checkout-pd .pd-gift-icon {
+    width: 28px; height: 19px; border-radius: 3px; background: #000; color: #fff;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; flex: none; gap: 2px;
+  }
+  #stage .web-checkout-pd .pd-plan-box {
+    background: #f5f5f5; border-radius: 8px; padding: 16px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  #stage .web-checkout-pd .pd-plan-top {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  }
+  #stage .web-checkout-pd .pd-plan-title { font-size: 14px; font-weight: 700; color: #000; }
+  #stage .web-checkout-pd .pd-plan-price { font-size: 13px; font-weight: 700; color: #000; white-space: nowrap; }
+  #stage .web-checkout-pd .pd-plan-price s { color: #7a7a7a; font-weight: 400; margin-right: 4px; }
+  #stage .web-checkout-pd .pd-plan-note { font-size: 11px; line-height: 1.4; color: #5f6368; margin: 0; }
+  #stage .web-checkout-pd .pd-plan-renew { font-size: 11px; font-weight: 700; color: #141414; margin: 2px 0 0; }
+  #stage .web-checkout-pd .pd-divider { border: 0; border-top: 1px solid #e6e6e6; margin: 2px 0; }
+  #stage .web-checkout-pd .pd-total {
+    display: flex; justify-content: space-between; align-items: baseline;
+  }
+  #stage .web-checkout-pd .pd-total-label { font-size: 13px; font-weight: 700; color: #000; }
+  #stage .web-checkout-pd .pd-total-val { font-size: 18px; font-weight: 700; color: #000; }
+  #stage .web-checkout-pd .pd-callout {
+    border: 1px solid #dcdcdc; border-radius: 6px; padding: 11px 13px;
+    font-size: 11px; line-height: 1.45; color: #2b2b2b;
+  }
+  #stage .web-checkout-pd .pd-callout strong { display: block; color: #000; margin-bottom: 3px; }
+  #stage .web-checkout-pd .pd-legal {
+    font-size: 10.5px; line-height: 1.45; color: #141414; margin: 0;
+  }
+  #stage .web-checkout-pd .pd-consent {
+    display: flex; gap: 10px; align-items: flex-start;
+    font-size: 11.5px; line-height: 1.45; color: #141414; font-weight: 600;
+    cursor: pointer; margin-top: 6px;
+  }
+  #stage .web-checkout-pd .pd-consent input {
+    accent-color: #141414; width: 16px; height: 16px; margin-top: 2px; flex: none;
+  }
+  #stage .web-checkout-pd button.pd-sub-btn {
+    width: 100%; border-radius: 999px; padding: 11px 20px; min-height: 40px;
+    font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    border: 0; background: linear-gradient(180deg, #ffda1a 0%, #f5b301 100%); color: #000;
+    margin-top: 6px;
+  }
+  #stage .web-checkout-pd button.pd-sub-btn:hover:not(:disabled) { filter: brightness(.96); }
+  #stage .web-checkout-pd button.pd-sub-btn:disabled {
+    background: #9b9ea3; color: #fff; opacity: 1; cursor: not-allowed;
+  }
+  @media (max-width: 780px) {
+    #stage .web-checkout-pd .pd-card { grid-template-columns: 1fr; }
+    #stage .web-checkout-pd .pd-col-right { border-left: 0; padding-left: 0; border-top: 1px solid #e6e6e6; padding-top: 24px; }
+  }
+
+  /* ---------- web: Change Base Plan screen (Web account v02) ---------- */
+  #stage .web-cbp {
+    background: #f4f4f4; color: #141414; min-height: 580px;
+    display: flex; flex-direction: column;
+  }
+  #stage .web-cbp .cbp-subhdr {
+    background: #1c1c1c; padding: 12px 32px;
+    border-top: 1px solid #262626;
+  }
+  #stage .web-cbp .cbp-back {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: transparent; border: 0; padding: 0;
+    color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  #stage .web-cbp .cbp-back:hover { text-decoration: underline; }
+  #stage .web-cbp .cbp-body {
+    flex: 1; padding: 28px 32px 44px;
+    display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(200px, .75fr);
+    gap: 28px; align-items: start;
+  }
+  #stage .web-cbp .cbp-col { display: flex; flex-direction: column; gap: 16px; }
+  #stage .web-cbp .cbp-panel {
+    background: #fff; border: 1px solid #e6e6e6; border-radius: 6px; padding: 22px 24px;
+  }
+  #stage .web-cbp .cbp-eyebrow {
+    font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    color: #555; margin: 0 0 8px;
+  }
+  #stage .web-cbp .cbp-notice {
+    font-size: 11.5px; line-height: 1.45; color: #333; margin: 0 0 18px;
+  }
+  #stage .web-cbp .cbp-group-title {
+    font-size: 17px; font-weight: 700; color: #141414; margin: 0 0 14px;
+  }
+  #stage .web-cbp .cbp-cards { display: flex; flex-direction: column; gap: 12px; }
+  #stage .web-cbp .cbp-plan {
+    border: 1px solid #e2e2e2; border-radius: 6px; padding: 16px 18px; background: #fff;
+  }
+  #stage .web-cbp .cbp-plan-top {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 14px;
+    padding-bottom: 12px; border-bottom: 1px solid #ececec;
+  }
+  #stage .web-cbp .cbp-plan-name {
+    font-size: 15px; font-weight: 700; color: #141414; margin: 0 0 4px;
+  }
+  #stage .web-cbp .cbp-plan-price {
+    font-size: 12.5px; font-weight: 600; color: #141414;
+  }
+  #stage .web-cbp .cbp-plan-price s { color: #777; font-weight: 400; margin-right: 5px; }
+  #stage .web-cbp .cbp-active-pill {
+    display: inline-block; margin-top: 6px;
+    background: #fef3c7; color: #92400e; font-size: 10.5px; font-weight: 700;
+    padding: 2px 9px; border-radius: 999px;
+  }
+  #stage .web-cbp .cbp-ends-text {
+    font-size: 11px; color: #555; margin-top: 4px;
+  }
+  #stage .web-cbp button.cbp-choose {
+    flex: none; border-radius: 999px; padding: 9px 16px;
+    font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+    border: 0; background: linear-gradient(180deg, #ffda1a 0%, #f5b301 100%); color: #000;
+    white-space: nowrap;
+  }
+  #stage .web-cbp button.cbp-choose:hover:not(:disabled) { filter: brightness(.96); }
+  #stage .web-cbp button.cbp-choose:active:not(:disabled) { transform: scale(.97); filter: brightness(.9); }
+  #stage .web-cbp button.cbp-choose:disabled { opacity: .45; cursor: not-allowed; }
+  #stage .web-cbp button.cbp-keep {
+    flex: none; border-radius: 999px; padding: 9px 16px;
+    font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+    border: 0; background: #e6e7e9; color: #333; white-space: nowrap;
+  }
+  #stage .web-cbp button.cbp-keep:hover { background: #dadce0; }
+  #stage .web-cbp button.cbp-keep:active { transform: scale(.97); background: #cfd2d7; }
+  #stage .web-cbp .cbp-plan-desc {
+    font-size: 12px; line-height: 1.45; color: #222; margin: 12px 0 0;
+  }
+  #stage .web-cbp .cbp-plan-fine {
+    font-size: 10.5px; line-height: 1.45; color: #555; margin: 6px 0 0;
+  }
+  #stage .web-cbp .cbp-help h4 {
+    font-size: 14px; font-weight: 700; color: #141414; margin: 0 0 12px;
+  }
+  #stage .web-cbp .cbp-faq {
+    display: flex; align-items: flex-start; gap: 8px; padding: 7px 0;
+    font-size: 12px; font-weight: 600; color: #141414; line-height: 1.35;
+  }
+  #stage .web-cbp .cbp-faq svg { flex: none; margin-top: 2px; color: #2b6cb0; }
+  #stage .web-cbp .cbp-faq-link {
+    display: inline-block; margin-top: 10px; font-size: 12px; color: #1b6ca8;
+    font-weight: 600; text-decoration: none;
+  }
+  #stage .web-cbp .cbp-faq-link:hover { text-decoration: underline; }
+  @media (max-width: 780px) {
+    #stage .web-cbp .cbp-body { grid-template-columns: 1fr; padding: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <h1>Prototype controls</h1>
+    <p class="sub">3P-to-Direct continuation. Illustrative data only. Nothing is saved or sent.</p>
+
+    <h2>Surface (REQs 3, 4, 5)</h2>
+    <div class="seg" id="surfaceSeg"></div>
+
+    <h2>Customer</h2>
+    <label class="field">Partner
+      <select id="partner">
+        <option value="comcast">Comcast Gig</option>
+        <option value="instacart">Instacart</option>
+      </select>
+    </label>
+    <label class="field">Lapse status (REQ 1)
+      <select id="lapse">
+        <option value="lapsing">Lapsing, eligible</option>
+        <option value="noperm">Lapsing, no outreach permission</option>
+        <option value="withdrawn">Lapse signal withdrawn</option>
+      </select>
+    </label>
+    <label class="field">Today (illustrative)
+      <select id="today">
+        <option value="90">90 days before expiry</option>
+        <option value="30">30 days before expiry</option>
+        <option value="7">7 days before expiry</option>
+      </select>
+    </label>
+    <button id="reset" class="ghost">Reset prototype</button>
+    <p class="note">The expiry dates, offers, and prices are placeholders. The GSP does not define them.</p>
+  </aside>
+
+  <main>
+    <div class="stage wide" id="stage"></div>
+    <div class="caption" id="caption"></div>
+  </main>
+
+  <aside class="right">
+    <h1>Event log</h1>
+    <p class="sub">Proposed event names from the journey canvas. Not confirmed.</p>
+    <h2>Events</h2>
+    <ul class="log" id="log"></ul>
+  </aside>
+</div>
+
+<script>
+(function () {
+  var PARTNERS = {
+    comcast:   { name: "Comcast Gig", end: "2027-07-31" },
+    instacart: { name: "Instacart",   end: "2027-09-30" }
+  };
+  var OFFERS = [
+    { id: "bridge",  name: "Bridge offer", price: "$4.00", was: "$7.99", off: "50% off", months: 3, note: "50% off the Premium price for 3 months. Illustrative offer." },
+    { id: "premium", name: "Premium", price: "$7.99", note: "With ads. Illustrative price." },
+    { id: "plus",    name: "Premium Plus", price: "$13.99", note: "No ads. Illustrative price." },
+    { id: "annual",  name: "Premium annual", price: "$79.99", note: "Billed yearly. Illustrative price." }
+  ];
+  var V02_MONTHLY_PLANS = [
+    {
+      id: "bridge", name: "Bridge offer 50% off", price: "$4.00", was: "$7.99", cadence: "/month", months: 3,
+      desc: "50% off the Premium price for 3 months. Illustrative offer."
+    },
+    {
+      id: "select_monthly", name: "Select Monthly", price: "$8.99", cadence: "/month",
+      desc: "Watch TV* with ads.",
+      fine: "*Excludes sports, movies and Peacock Originals"
+    },
+    {
+      id: "premium_monthly", name: "Premium Monthly", price: "$0.00", was: "$10.99", cadence: "/month",
+      active: true,
+      desc: "Watch TV, movies, sports &amp; more, with ads.",
+      fine: "NOTICE: If you are currently on an annual plan, this change will not take effect until the end of your current annual billing cycle."
+    },
+    {
+      id: "premium_plus_monthly", name: "Premium Plus Monthly", price: "$19.99", cadence: "/month",
+      desc: "Watch TV, movies, sports &amp; more, with no ads (limited exceptions)*",
+      fine: "NOTICE: If you are currently on an annual plan, this change will not take effect until the end of your current annual billing cycle. *Certain pages are sponsored, and some programming will still contain ads (channels, live sports and events, and a few shows and movies). Some titles available to watch offline."
+    },
+    {
+      id: "apple_premium", name: "Apple TV and Peacock Premium", price: "$17.99", cadence: "/month",
+      desc: "Bundle and save on two great streamers. Peacock Premium includes ads.",
+      fine: "NOTICE: If you are currently on an annual plan, this change will not take effect until the end of your current annual billing cycle."
+    },
+    {
+      id: "apple_premium_plus", name: "Apple TV and Peacock Premium Plus", price: "$22.99", cadence: "/month",
+      desc: "Bundle and save on two great streamers with no ads.*",
+      fine: "NOTICE: If you are currently on an annual plan, this change will not take effect until the end of your current annual billing cycle. *Certain pages are sponsored, and some programming will still contain ads (channels, live sports and events, and a few shows and movies). Some titles available to watch offline."
+    }
+  ];
+  var V02_ANNUAL_PLANS = [
+    {
+      id: "select_annual", name: "Select Annual", price: "$89.99", cadence: "/year",
+      desc: "Watch TV* with ads.",
+      fine: "*Excludes sports, movies and Peacock Originals"
+    },
+    {
+      id: "premium_annual", name: "Premium Annual", price: "$129.99", cadence: "/year",
+      desc: "Watch TV, movies, sports &amp; more, with ads."
+    },
+    {
+      id: "premium_plus_annual", name: "Premium Plus Annual", price: "$199.99", cadence: "/year",
+      desc: "Everything you get with Premium, plus watch ad-free (limited exceptions) and certain titles offline.",
+      fine: "*Certain pages are sponsored, and some programming will still contain ads (channels, live sports and events, and a few shows and movies). Some titles available to watch offline."
+    }
+  ];
+  var BRIDGE_DIRECT = {
+    id: "bridge",
+    title: "Bridge offer 50% off",
+    name: "Bridge offer",
+    was: "$7.99",
+    price: "$4.00",
+    cadence: "/month",
+    months: 3,
+    note: "50% off the Premium price for 3 month."
+  };
+  var SHOWCASE_TILES = [
+    { cat: "Peacock<br>Originals", show: "Bel-Air",     bg: "linear-gradient(160deg, #5d3a2c 0%, #2c1a18 55%, #120d10 100%)" },
+    { cat: "Timeless<br>Faves",    show: "The Office",  bg: "linear-gradient(160deg, #8b5e4b 0%, #4b332d 55%, #1c1312 100%)" },
+    { cat: "Current Hits",         show: "Chicago Fire", bg: "linear-gradient(160deg, #2d3b4e 0%, #1c2432 55%, #0e1218 100%)" },
+    { cat: "Crime Series",         show: "Dr. Death",   bg: "linear-gradient(160deg, #6b6352 0%, #373732 55%, #14171a 100%)" },
+    { cat: "Powerful<br>Drama",    show: "Yellowstone", bg: "linear-gradient(160deg, #695e55 0%, #393433 55%, #141416 100%)" },
+    { cat: "Live Events",          show: "WWE",         bg: "linear-gradient(160deg, #3b2278 0%, #231842 55%, #0d0c16 100%)" }
+  ];
+  var STEPS = ["Plan", "Payment", "Review", "Done"];
+  var SKIP_PP_STEPS = ["Checkout", "Done"];
+
+  /* Placeholder brand mark: six dots in a fan. Replace with the official logo asset. */
+  var MARK = (function () {
+    var colors = ["#f5832d", "#f5c542", "#46d369", "#2d9cf5", "#7b5cf5", "#e84d9a"], out = "";
+    for (var i = 0; i < 6; i++) {
+      var a = (Math.PI * (200 + i * 28)) / 180;
+      out += '<circle cx="' + (18 + 12 * Math.cos(a)).toFixed(1) + '" cy="' + (24 + 14 * Math.sin(a)).toFixed(1) + '" r="3.4" fill="' + colors[i] + '"/>';
+    }
+    return '<svg width="36" height="30" viewBox="0 0 36 30" role="img" aria-label="Placeholder logo mark">' + out + "</svg>";
+  })();
+  var DOTS_VERTICAL = (function () {
+    var colors = ["#f5c542", "#f5832d", "#e84d9a", "#7b5cf5", "#2d9cf5", "#46d369"], out = "";
+    for (var i = 0; i < 6; i++) {
+      out += '<circle cx="4" cy="' + (3 + i * 4.2).toFixed(1) + '" r="1.7" fill="' + colors[i] + '"/>';
+    }
+    return '<svg width="8" height="27" viewBox="0 0 8 27" aria-hidden="true">' + out + "</svg>";
+  })();
+  var CHEV_RIGHT = '<span class="chev"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+  var CHEV_DOWN = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var SURFACES = [
+    { id: "web_v02",     label: "Web account v02" },
+    { id: "web_skip_pp", label: "Web Account-No PP" },
+    { id: "tv",          label: "Non-IAP TV" },
+    { id: "iap",         label: "IAP device" }
+  ];
+
+  var s;
+  function fresh() {
+    return {
+      surface: "web_v02", partner: "comcast", lapse: "lapsing", today: "90",
+      step: "account", offer: null, payment: "saved", consent: false,
+      enrolled: false, tvDismissed: false, iapDismissed: false, noticed: {}
+    };
+  }
+  s = fresh();
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  function endDate() { return new Date(PARTNERS[s.partner].end + "T00:00:00"); }
+  function fmt(d) { return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); }
+  function isoDate(d) {
+    var m = d.getMonth() + 1, day = d.getDate();
+    return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m + "-" + (day < 10 ? "0" : "") + day;
+  }
+  function startDate() { var d = endDate(); d.setDate(d.getDate() + 1); return d; }
+  function renewalDate(months) {
+    var st = startDate();
+    return new Date(st.getFullYear(), st.getMonth() + months, st.getDate());
+  }
+  function daysLeft() { return parseInt(s.today, 10); }
+  function partnerName() { return PARTNERS[s.partner].name; }
+  function eligible() { return s.lapse === "lapsing" && !s.enrolled; }
+  function isWebSurface(id) { return id === "web_v02" || id === "web_skip_pp"; }
+  function isSkipPp() { return s.surface === "web_skip_pp"; }
+  function usesDirectCheckoutScreens() { return s.surface === "web_skip_pp" || s.surface === "web_v02"; }
+  function selectedOffer() {
+    if (isSkipPp()) return BRIDGE_DIRECT;
+    if (s.surface === "web_v02") {
+      var allV02 = V02_MONTHLY_PLANS.concat(V02_ANNUAL_PLANS);
+      return allV02.filter(function (o) { return o.id === s.offer; })[0] || V02_MONTHLY_PLANS[0];
+    }
+    return OFFERS.filter(function (o) { return o.id === s.offer; })[0] || BRIDGE_DIRECT;
+  }
+
+  function log(name, fields) {
+    var li = document.createElement("li");
+    var t = new Date().toLocaleTimeString("en-US", { hour12: false });
+    li.innerHTML = '<span class="t">' + t + "</span>" + esc(name) + (fields ? "<br>" + esc(fields) : "");
+    var ul = $("log");
+    ul.insertBefore(li, ul.firstChild);
+  }
+
+  function noticeSent() {
+    var key = [s.surface, s.partner, s.today].join("|");
+    if (!eligible() || s.noticed[key]) return;
+    s.noticed[key] = true;
+    log("notice.sent", "surface=" + s.surface + " partner=" + s.partner + " days_left=" + daysLeft());
+  }
+
+  /* ---------- web ---------- */
+  function stepsBar() {
+    if (s.surface === "web_v02") return "";
+    if (isSkipPp()) {
+      var skipIdx = { checkout: 0, done: 1 }[s.step];
+      return '<div class="steps">' + SKIP_PP_STEPS.map(function (n, i) {
+        return '<span class="step' + (i === skipIdx ? " on" : "") + '">' + n + "</span>";
+      }).join("") + "</div>";
+    }
+    var idx = { offers: 0, payment: 1, review: 2, done: 3 }[s.step];
+    return '<div class="steps">' + STEPS.map(function (n, i) {
+      return '<span class="step' + (i === idx ? " on" : "") + '">' + n + "</span>";
+    }).join("") + "</div>";
+  }
+
+  function signedInNav() {
+    return '<div class="flow-nav">' +
+      '<span class="flow-brand">peacock' + DOTS_VERTICAL + '</span>' +
+      '<div class="flow-nav-right">' +
+        '<button class="flow-nav-link" id="watchNavBtn">Watch Peacock</button>' +
+        '<button type="button" class="flow-avatar" data-go="account" aria-label="Account" title="Go to Account">A</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function webHeader() {
+    return signedInNav() +
+      '<div class="web-hdr">' +
+        '<h1 class="web-title">Account</h1>' +
+        '<div class="web-tabs"><span class="on">Subscriptions</span><span>Settings</span><span>Devices</span><span>Data &amp; Communications</span></div>' +
+      "</div>";
+  }
+
+  function flowHeader(title) {
+    return signedInNav() +
+      '<div class="flow-hdr"><h1>' + esc(title) + '</h1></div>';
+  }
+
+  function promoBanner(text, action) {
+    return '<div class="promo-banner"><div>' + text + "</div>" + action + "</div>";
+  }
+
+  function webAccount() {
+    var nextStep = isSkipPp() ? "signin" : "offers";
+    var enrolledOffer = selectedOffer();
+    var enrolledLabel = enrolledOffer.title || enrolledOffer.name;
+    var banner = "";
+    if (s.enrolled) {
+      banner = promoBanner("<strong>Direct plan scheduled</strong>" + esc(enrolledLabel) + " starts " + fmt(startDate()) +
+        ". No charge until then." + (enrolledOffer.months ? " Discount applies for " + enrolledOffer.months + " months." : ""), "");
+    } else if (s.lapse === "lapsing") {
+      banner = promoBanner("<strong>Your " + esc(partnerName()) + " benefit ends " + fmt(endDate()) + "</strong>" +
+        daysLeft() + " days left. Bridge offer: 50% off for 3 months.",
+        '<button class="primary" data-go="' + nextStep + '">Continue with Direct</button>');
+    } else if (s.lapse === "noperm") {
+      banner = promoBanner("<strong>Your " + esc(partnerName()) + " benefit ends " + fmt(endDate()) + "</strong>" +
+        "We cannot send reminders, but you can continue here.",
+        '<button class="primary" data-go="' + nextStep + '">Continue with Direct</button>');
+    }
+
+    var subTitle = s.enrolled ? esc(enrolledLabel) + " (Direct)" : "Peacock Premium (via " + esc(partnerName()) + ")";
+    var subSub = s.enrolled ? "Starts " + fmt(startDate()) : (s.lapse === "withdrawn" ? "Active" : "Ends " + fmt(endDate()));
+
+    var panel = '<div class="panel">' +
+      '<div class="section"><div class="label">Your subscriptions</div>' +
+      '<div class="list-row"><div>' + subTitle + '<span class="sub">' + subSub + "</span></div>" + CHEV_RIGHT + "</div></div>" +
+      '<div class="promo-grid">' +
+      '<div class="promo"><span class="ptag">More For You</span><h5>STARZ $11.99/month</h5>' +
+      "<p>Discover a world of groundbreaking original series like Outlander, the Power franchise and more. Plus, enjoy a library of blockbuster hit movies or stream hours of exciting new content.</p></div>" +
+      '<div class="promo"><span class="ptag">Upgrade your experience</span><h5>Premium Annual $129.99/year</h5>' +
+      "<p>Watch TV, movies, sports &amp; more, with ads.</p>" +
+      '<p class="fine">You agree to be charged $129.99/year or the then-current subscription fee for Peacock Premium (minus applied offers plus applicable taxes).</p></div>' +
+      "</div></div>";
+
+    var faqs = [
+      "How do I change my plan?",
+      "How do I change my billing info?",
+      "How do I cancel?",
+      "I've just updated my payment method — why am I still being asked to update it?",
+      "How do I redeem a gift card?",
+      "I have a Regional Sports Network subscription through a third party. How do I change my home ZIP code?"
+    ];
+    var help = '<div class="help"><h4>Need Help?</h4>' +
+      faqs.map(function (q) { return '<div class="faq">' + CHEV_DOWN + "<span>" + q + "</span></div>"; }).join("") +
+      '<div class="faq-link">Frequently Asked Questions</div></div>';
+
+    return '<div class="web-grid"><div class="web-main">' + banner + panel + "</div>" + help + "</div>";
+  }
+
+  function webOffers() {
+    var cards = OFFERS.map(function (o) {
+      var sel = s.offer === o.id;
+      return '<label class="choice' + (sel ? " selected" : "") + '"><input type="radio" name="offer" value="' + o.id + '"' + (sel ? " checked" : "") + ">" +
+        "<strong>" + o.name + "</strong>" + (o.off ? ' <span class="tag">' + o.off + "</span>" : "") +
+        '<div class="price">' + (o.was ? "<s>" + o.was + "</s> " : "") + o.price +
+        "<small>" + (o.id === "annual" ? "/year" : "/month") + "</small></div>" +
+        '<div class="muted">' + o.note + "</div></label>";
+    }).join("");
+    return '<div class="page">' + stepsBar() + "<h3>Choose a Direct plan</h3>" +
+      '<p class="muted" style="margin:0">Your ' + esc(partnerName()) + " access continues until " + fmt(endDate()) + ". Your Direct plan starts on " + fmt(startDate()) + ".</p>" +
+      '<div class="grid3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">' + cards + "</div>" +
+      '<div class="row between"><button class="ghost" data-go="account">Back to account</button>' +
+      '<button class="primary" data-go="payment"' + (s.offer ? "" : " disabled") + ">Continue</button></div></div>";
+  }
+
+  function webPayment() {
+    var newCard = s.payment === "new"
+      ? '<div class="formgrid"><label class="full">Card number<input type="text" placeholder="Demo only, nothing is stored"></label>' +
+        '<label>Expiry<input type="text" placeholder="MM/YY"></label><label>Security code<input type="text" placeholder="123"></label></div>'
+      : "";
+    return '<div class="page">' + stepsBar() + "<h3>Payment method</h3>" +
+      '<label class="choice' + (s.payment === "saved" ? " selected" : "") + '"><input type="radio" name="pay" value="saved"' + (s.payment === "saved" ? " checked" : "") + ">Saved card ending 4242</label>" +
+      '<label class="choice' + (s.payment === "new" ? " selected" : "") + '"><input type="radio" name="pay" value="new"' + (s.payment === "new" ? " checked" : "") + ">Add a new payment method" + newCard + "</label>" +
+      '<div class="row between"><button class="ghost" data-go="offers">Back</button><button class="primary" data-go="review">Continue</button></div></div>';
+  }
+
+  function webReview() {
+    var o = selectedOffer();
+    return '<div class="page">' + stepsBar() + "<h3>Review and authorize</h3>" +
+      '<div class="card"><dl class="summary" style="margin:0">' +
+      "<dt>Plan</dt><dd>" + esc(o.name) + "</dd>" +
+      "<dt>Price</dt><dd>" + o.price + (o.months ? " for " + o.months + " months" : "") + "</dd>" +
+      (o.was ? "<dt>Then</dt><dd>" + o.was + "/month from " + fmt(renewalDate(o.months)) + "</dd>" : "") +
+      "<dt>Payment</dt><dd>" + (s.payment === "saved" ? "Card ending 4242" : "New payment method") + "</dd>" +
+      "<dt>Charged today</dt><dd>$0.00</dd>" +
+      "<dt>Direct plan starts</dt><dd>" + fmt(startDate()) + "</dd>" +
+      "<dt>First charge</dt><dd>" + fmt(startDate()) + "</dd></dl></div>" +
+      '<label class="row"><input type="checkbox" id="consent"' + (s.consent ? " checked" : "") + '> <span>I authorize Peacock to start this plan and bill my payment method when my ' + esc(partnerName()) + " benefit ends, and I agree to the terms.</span></label>" +
+      '<div class="row between"><button class="ghost" data-go="payment">Back</button>' +
+      '<button class="primary" id="authorize"' + (s.consent ? "" : " disabled") + ">Authorize enrollment</button></div></div>";
+  }
+
+  function webCheckout() {
+    var o = BRIDGE_DIRECT;
+    return '<div class="web-checkout-pd">' +
+      flowHeader("Payment Details") +
+      '<div class="pd-body">' +
+        '<div class="pd-card">' +
+          '<div class="pd-col-left">' +
+            '<div class="pd-pm-hdr">' +
+              '<div class="pd-label">Payment Method</div>' +
+              '<a class="pd-link" href="javascript:void(0)" style="font-size:12px">Update Payment Method</a>' +
+            '</div>' +
+            '<div class="pd-addr">' +
+              'Jordan Ellis<br>' +
+              '418 Maple Avenue<br>' +
+              'Apt 2B<br>' +
+              'Austin, TX 78701' +
+            '</div>' +
+            '<div class="pd-card-block">' +
+              '<div class="pd-card-row">' +
+                '<span class="pd-visa" aria-label="VISA"><span>V</span>ISA</span>' +
+                '<span>&bull;&bull;&bull;&bull; &bull;&bull;&bull;&bull; &bull;&bull;&bull;&bull; 1619</span>' +
+              '</div>' +
+              '<div class="pd-exp">Expires 02/27</div>' +
+            '</div>' +
+            '<div class="pd-gift">' +
+              '<span class="pd-gift-icon">p<span style="color:#f5c542;font-size:8px">&#8942;</span></span>' +
+              '<span>Have a gift card? <a class="pd-link" href="javascript:void(0)">Apply it here</a></span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="pd-col-right">' +
+            '<div class="pd-label">Your Plan</div>' +
+            '<div class="pd-plan-box">' +
+              '<div class="pd-plan-top">' +
+                '<span class="pd-plan-title">' + esc(o.title) + '</span>' +
+                '<span class="pd-plan-price"><s>' + esc(o.was) + '</s>' + esc(o.price + o.cadence) + '</span>' +
+              '</div>' +
+              '<p class="pd-plan-note">' + esc(o.note) + ' You agree to be charged ' + esc(o.price + o.cadence) + ' for ' + o.months + ' months, then ' + esc(o.was + o.cadence) + ' or the then-current subscription fee for Peacock Premium (minus applied offers plus applicable taxes).</p>' +
+              '<p class="pd-plan-renew">Auto-renews at ' + esc(o.price + o.cadence) + ' (+taxes) starting ' + fmt(startDate()) + '</p>' +
+            '</div>' +
+            '<hr class="pd-divider">' +
+            '<div class="pd-total"><span class="pd-total-label">Today&rsquo;s Total</span><span class="pd-total-val">$0.00</span></div>' +
+            '<div class="pd-callout">' +
+              '<strong>You&rsquo;ve still got some time left on your ' + esc(partnerName()) + ' benefit.</strong>' +
+              'You&rsquo;ll switch to ' + esc(o.title) + ' on your next payment date: ' + fmt(startDate()) + '.' +
+            '</div>' +
+            '<a class="pd-link" href="javascript:void(0)" style="font-size:12px">Have a promo code?</a>' +
+            '<p class="pd-legal"><strong>**You agree that your subscription(s) will automatically renew at the subscription fee(s) for your selected term length(s) until you cancel. Cancel anytime by visiting your Account&mdash;<a class="pd-link" data-go="account">here&rsquo;s how</a>. Prices subject to change.**</strong></p>' +
+            '<p class="pd-legal">No prorated refunds or credits unless required by law or in the case of an immediate upgrade.</p>' +
+            '<label class="pd-consent"><input type="checkbox" id="consent"' + (s.consent ? " checked" : "") + '><span>By checking the box, you agree to pay &ldquo;Today&rsquo;s Total&rdquo; and that your subscription(s) will automatically renew at the subscription fee(s) for your selected term length(s) until you cancel. Your subscription fee(s) and term length(s) can be seen in the &ldquo;Your Plan / Your Add-Ons&rdquo; section on this page, and within your Account. Cancel the day before your next renewal date to avoid future charges by visiting your Account&mdash;<a class="pd-link" data-go="account">here&rsquo;s how</a>. Prices subject to change.</span></label>' +
+            '<button class="pd-sub-btn" id="authorize"' + (s.consent ? "" : " disabled") + '>Subscribe</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="si-footer">' +
+        '<div class="si-footer-top">' +
+          '<div class="si-links">' +
+            '<span>NEW Terms of Service</span><span>Privacy Policy</span><span>Accessibility</span>' +
+            '<span>CA Notice</span><span>Ad Choices</span><span>Your Privacy Choices</span>' +
+            '<span>Help</span><span>Kids Help</span><span>Careers</span>' +
+            '<span>Commercial Sports Access</span>' +
+          '</div>' +
+          '<div class="si-socials" aria-label="Social links">' +
+            '<span class="si-soc">f</span><span class="si-soc">&#9834;</span><span class="si-soc">&#9654;</span><span class="si-soc">&#9678;</span><span class="si-soc">X</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="si-copy">Peacock &copy; Peacock TV LLC. A Division of NBCUniversal. All other programs and/or marks are the property of their respective owners. All rights reserved.</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function webDone() {
+    var o = selectedOffer();
+    var offerLabel = o.title || o.name;
+    return '<div class="page"><div class="notice-ok"><strong>You are set for ' + fmt(startDate()) + "</strong>" +
+      "<span>" + esc(offerLabel) + " starts when your " + esc(partnerName()) + " benefit ends. You will not be charged before then.</span></div>" +
+      '<div class="row"><button class="primary" data-go="account">Back to account</button></div></div>';
+  }
+
+  function webSignInPage() {
+    return '<div class="web-signin">' +
+      '<div class="flow-nav">' +
+        '<span class="flow-brand">peacock' + DOTS_VERTICAL + '</span>' +
+        '<div class="flow-nav-right">' +
+          '<button class="si-nav-btn si-nav-signin" id="siNavSignIn">Sign In</button>' +
+          '<button class="si-nav-btn si-nav-start" id="siNavStart">Get Started</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="flow-hdr"><h1>Sign in</h1></div>' +
+      '<div class="si-body">' +
+        '<div class="si-card">' +
+          '<div class="si-field">' +
+            '<div class="si-field-inner"><span class="si-field-label">Email</span><input type="text" value="emma@gmail.com" aria-label="Email"></div>' +
+            '<div class="si-icons"><span class="si-check" aria-hidden="true">&#10003;</span></div>' +
+          '</div>' +
+          '<div class="si-field">' +
+            '<div class="si-field-inner"><span class="si-field-label">Password</span><input type="password" id="siPassInput" value="peacock-demo-pass" aria-label="Password"></div>' +
+            '<div class="si-icons"><span class="si-check" aria-hidden="true">&#10003;</span><button type="button" class="si-eye" id="siTogglePass" aria-label="Toggle password visibility"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>' +
+          '</div>' +
+          '<label class="si-keep"><input type="checkbox" checked> Keep me signed in</label>' +
+          '<button class="si-primary" id="siSubmitBtn">Sign In</button>' +
+          '<div class="si-help-links">' +
+            '<a href="javascript:void(0)">I don&rsquo;t know my password</a>' +
+            '<a href="javascript:void(0)">I don&rsquo;t know my email</a>' +
+          '</div>' +
+          '<div class="si-or">OR</div>' +
+          '<button class="si-secondary" id="siPasswordlessBtn">Sign In Without Password</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="si-footer">' +
+        '<div class="si-lang"><div><small>Select Language</small><strong>English</strong></div><span>&#9662;</span></div>' +
+        '<div class="si-footer-top">' +
+          '<div class="si-links">' +
+            '<span>NEW Terms of Service</span><span>Privacy Policy</span><span>Accessibility</span>' +
+            '<span>CA Notice</span><span>Ad Choices</span><span>Your Privacy Choices</span>' +
+            '<span>Help</span><span>Kids Help</span><span>Careers</span>' +
+            '<span>Commercial Sports Access</span>' +
+          '</div>' +
+          '<div class="si-socials" aria-label="Social links">' +
+            '<span class="si-soc">f</span><span class="si-soc">&#9834;</span><span class="si-soc">&#9654;</span><span class="si-soc">&#9678;</span><span class="si-soc">X</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="si-copy">Peacock &copy; Peacock TV LLC. A Division of NBCUniversal. All other programs and/or marks are the property of their respective owners. All rights reserved.</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function webSuccessPage() {
+    var o = BRIDGE_DIRECT;
+    var tiles = SHOWCASE_TILES.map(function (t) {
+      return '<div class="succ-tile" style="background:' + t.bg + '">' +
+        '<div class="succ-tile-art"></div>' +
+        '<div class="succ-tile-cat">' + t.cat + '</div>' +
+        '<div class="succ-tile-show">' + esc(t.show) + '</div>' +
+        '</div>';
+    }).join("");
+
+    return '<div class="web-success">' +
+      flowHeader("Success") +
+      '<div class="succ-body">' +
+        '<div class="succ-card">' +
+          '<h2>All set! You&rsquo;re enrolled and ready to watch.</h2>' +
+          '<div class="succ-field-label">Your Email</div>' +
+          '<p class="succ-field-val">emma@gmail.com</p>' +
+          '<hr class="succ-divider">' +
+          '<div class="succ-field-label">Your Peacock Plan</div>' +
+          '<p class="succ-plan-name">' + esc(o.title) + ' (' + esc(o.price + o.cadence) + ')</p>' +
+          '<p class="succ-plan-sub">Billed directly by Peacock &middot; Starts ' + fmt(startDate()) + '</p>' +
+          '<div class="succ-actions">' +
+            '<button class="succ-cta" id="startWatchingBtn">Start Watching Peacock</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="succ-tiles">' + tiles + '</div>' +
+      '<div class="succ-footer">' +
+        '<div class="succ-footer-top">' +
+          '<div class="succ-links">' +
+            '<span>Terms of Service</span><span>Privacy Policy</span><span>Accessibility</span>' +
+            '<span>CA Notice</span><span>Ad Choices</span><span>Your Privacy Choices</span>' +
+            '<span>Help</span><span>Kids Help</span><span>Careers</span><span>Advertise with Us</span>' +
+          '</div>' +
+          '<div class="succ-socials" aria-label="Social links">' +
+            '<span class="succ-soc">f</span><span class="succ-soc">&#9834;</span><span class="succ-soc">&#9654;</span><span class="succ-soc">&#9678;</span><span class="succ-soc">X</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="succ-copy">Peacock &copy; Peacock TV LLC. All other programs and/or marks are the property of their respective owners. All rights reserved.</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function webChangeBasePlanV02() {
+    function planCard(p) {
+      var displayName = p.id === "bridge" ? "Premium Monthly Offer" : p.name;
+      var priceHtml = (p.was ? "<s>" + esc(p.was) + "</s>" : "") + esc(p.price + p.cadence);
+      var activeBadge = p.active
+        ? '<div><span class="cbp-active-pill">Lapsing</span><div class="cbp-ends-text">Ends ' + fmt(endDate()) + '</div></div>'
+        : "";
+      var btn = p.active
+        ? '<button type="button" class="cbp-keep">Current Plan</button>'
+        : '<button type="button" class="cbp-choose">Choose New Plan</button>';
+      return '<div class="cbp-plan">' +
+        '<div class="cbp-plan-top">' +
+          '<div><div class="cbp-plan-name">' + esc(displayName) + '</div><div class="cbp-plan-price">' + priceHtml + '</div>' + activeBadge + '</div>' +
+          btn +
+        '</div>' +
+        '<p class="cbp-plan-desc">' + p.desc + '</p>' +
+        (p.fine ? '<p class="cbp-plan-fine">' + p.fine + '</p>' : '') +
+      '</div>';
+    }
+
+    var faqs = [
+      "How do I change my plan?",
+      "How do I change my billing info?",
+      "What&rsquo;s the difference between Select, Premium, and Premium Plus?",
+      "How do I add a Regional Sports Network?"
+    ];
+    var help = '<div class="cbp-help"><h4>Need Help?</h4>' +
+      faqs.map(function (q) { return '<div class="cbp-faq">' + CHEV_DOWN + '<span>' + q + '</span></div>'; }).join("") +
+      '<a class="cbp-faq-link" href="javascript:void(0)">Frequently Asked Questions</a></div>';
+
+    var backChev = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    return '<div class="web-cbp">' +
+      signedInNav() +
+      '<div class="cbp-subhdr"><button type="button" class="cbp-back" data-go="account">' + backChev + '<span>Back to Account</span></button></div>' +
+      '<div class="cbp-body">' +
+        '<div class="cbp-col">' +
+          '<div class="cbp-panel">' +
+            '<div class="cbp-eyebrow">Change Plan</div>' +
+            '<p class="cbp-notice">NOTICE: Prices are subject to change. If you have promotional pricing, you will lose it when you switch plans.</p>' +
+            '<h2 class="cbp-group-title">Monthly Plans</h2>' +
+            '<div class="cbp-cards">' + V02_MONTHLY_PLANS.map(planCard).join("") + '</div>' +
+          '</div>' +
+          '<div class="cbp-panel">' +
+            '<h2 class="cbp-group-title">Annual Plans</h2>' +
+            '<div class="cbp-cards">' + V02_ANNUAL_PLANS.map(planCard).join("") + '</div>' +
+          '</div>' +
+        '</div>' +
+        help +
+      '</div>' +
+      '<div class="si-footer">' +
+        '<div class="si-footer-top">' +
+          '<div class="si-links">' +
+            '<span>NEW Terms of Service</span><span>Privacy Policy</span><span>Accessibility</span>' +
+            '<span>CA Notice</span><span>Ad Choices</span><span>Your Privacy Choices</span>' +
+            '<span>Help</span><span>Kids Help</span><span>Careers</span>' +
+            '<span>Commercial Sports Access</span>' +
+          '</div>' +
+          '<div class="si-socials" aria-label="Social links">' +
+            '<span class="si-soc">f</span><span class="si-soc">&#9834;</span><span class="si-soc">&#9654;</span><span class="si-soc">&#9678;</span><span class="si-soc">X</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="si-copy">Peacock &copy; Peacock TV LLC. A Division of NBCUniversal. All other programs and/or marks are the property of their respective owners. All rights reserved.</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderWeb() {
+    $("stage").className = "stage wide";
+    if (s.surface === "web_v02" && s.step === "offers") {
+      $("stage").innerHTML = '<div class="browser"><div class="browser-bar">account.example.com/change-plan</div>' +
+        webChangeBasePlanV02() + "</div>";
+      $("caption").textContent = "Web account v02 — Change Plan: exits Account into standalone plan selection with Bridge offer 50% off at the top of Monthly Plans.";
+      noticeSent();
+      bindWeb();
+      return;
+    }
+    if (usesDirectCheckoutScreens() && s.step === "signin") {
+      $("stage").innerHTML = '<div class="browser"><div class="browser-bar">account.example.com/signin</div>' +
+        webSignInPage() + "</div>";
+      $("caption").textContent = (s.surface === "web_v02" ? "Web account v02" : "Web Account-Direct to Checkout") + " Sign in: verifies credentials before taking the customer directly to Checkout.";
+      noticeSent();
+      bindWeb();
+      return;
+    }
+
+    if (usesDirectCheckoutScreens() && s.step === "done") {
+      $("stage").innerHTML = '<div class="browser"><div class="browser-bar">account.example.com/checkout/success</div>' +
+        webSuccessPage() + "</div>";
+      $("caption").textContent = (s.surface === "web_v02" ? "Web account v02" : "Web Account-Direct to Checkout") + " Success screen: confirms Bridge offer 50% off Direct enrollment and routes the user to start watching Peacock.";
+      noticeSent();
+      bindWeb();
+      return;
+    }
+
+    if (usesDirectCheckoutScreens() && s.step === "checkout") {
+      $("stage").innerHTML = '<div class="browser"><div class="browser-bar">account.example.com/checkout</div>' +
+        webCheckout() + "</div>";
+      $("caption").textContent = (s.surface === "web_v02" ? "Web account v02" : "Web Account-Direct to Checkout") + ": Payment Details checkout with Bridge offer 50% off ($4.00/month for 3 months). Billing starts after the partner entitlement ends.";
+      noticeSent();
+      bindWeb();
+      return;
+    }
+
+    var views = { account: webAccount, offers: webOffers, payment: webPayment, review: webReview, checkout: webCheckout, done: webDone };
+    var body = (views[s.step] || webAccount)();
+    $("stage").innerHTML = '<div class="browser"><div class="browser-bar">account.example.com/account</div>' +
+      '<div class="web">' + webHeader() + '<div class="web-body">' + body + "</div></div></div>";
+    $("caption").textContent = isSkipPp()
+      ? "Web Account-Direct to Checkout: skips plan selection and goes directly to checkout with Bridge offer 50% off ($4.00/month for 3 months). Billing starts after the partner entitlement ends."
+      : "REQs 3, 6, 7: expiry date, eligible offer, enrollment CTA. Customer authorizes in advance; billing starts after the partner entitlement ends.";
+    noticeSent();
+    bindWeb();
+  }
+
+  function bindWeb() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (b) {
+      b.addEventListener("click", function () { go(b.getAttribute("data-go")); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("input[name=offer]"), function (r) {
+      r.addEventListener("change", function () { s.offer = r.value; render(); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("input[name=pay]"), function (r) {
+      r.addEventListener("change", function () { s.payment = r.value; render(); });
+    });
+    var c = $("consent");
+    if (c) c.addEventListener("change", function () { s.consent = c.checked; render(); });
+    var a = $("authorize");
+    if (a) a.addEventListener("click", authorize);
+    var sw = $("startWatchingBtn");
+    if (sw) sw.addEventListener("click", function () {
+      log("web.start_watching_clicked", "offer_id=" + BRIDGE_DIRECT.id + " partner=" + s.partner);
+      go("account");
+    });
+    var wn = $("watchNavBtn");
+    if (wn) wn.addEventListener("click", function () {
+      log("web.start_watching_clicked", "source=nav partner=" + s.partner);
+      go("account");
+    });
+    var siBtn = $("siSubmitBtn");
+    if (siBtn) siBtn.addEventListener("click", function () {
+      log("web.signin_completed", "method=password partner=" + s.partner);
+      go("checkout");
+    });
+    var siPwless = $("siPasswordlessBtn");
+    if (siPwless) siPwless.addEventListener("click", function () {
+      log("web.signin_completed", "method=passwordless partner=" + s.partner);
+      go("checkout");
+    });
+    var siToggle = $("siTogglePass");
+    if (siToggle) siToggle.addEventListener("click", function () {
+      var inp = $("siPassInput");
+      if (inp) inp.type = inp.type === "password" ? "text" : "password";
+    });
+  }
+
+  function go(step) {
+    if (step === "offers" && s.step === "account") {
+      log("web.enroll_started", "partner=" + s.partner);
+    } else if ((step === "signin" || step === "checkout") && s.step === "account") {
+      log("web.enroll_started", "partner=" + s.partner + " flow=skip_pp offer_id=" + BRIDGE_DIRECT.id);
+    }
+    s.step = step;
+    render();
+  }
+
+  function authorize() {
+    s.enrolled = true;
+    var o = selectedOffer();
+    log("offer.enrolled", "offer_id=" + o.id + " payment=" + s.payment + " consent=true");
+    log("offer.activation_scheduled", "activate_at=" + isoDate(startDate()));
+    s.step = "done";
+    render();
+  }
+
+  /* ---------- tv ---------- */
+  function qrSvg() {
+    var n = 21, cell = 4, out = "";
+    function finder(x, y) {
+      return '<rect x="' + x * cell + '" y="' + y * cell + '" width="' + 7 * cell + '" height="' + 7 * cell + '" fill="#000"/>' +
+        '<rect x="' + (x + 1) * cell + '" y="' + (y + 1) * cell + '" width="' + 5 * cell + '" height="' + 5 * cell + '" fill="#fff"/>' +
+        '<rect x="' + (x + 2) * cell + '" y="' + (y + 2) * cell + '" width="' + 3 * cell + '" height="' + 3 * cell + '" fill="#000"/>';
+    }
+    var seed = 7;
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+      var inFinder = (x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12);
+      if (inFinder) continue;
+      seed = (seed * 9301 + 49297) % 233280;
+      if (seed / 233280 > 0.5) out += '<rect x="' + x * cell + '" y="' + y * cell + '" width="' + cell + '" height="' + cell + '" fill="#000"/>';
+    }
+    return '<svg class="qr" viewBox="0 0 ' + n * cell + " " + n * cell + '" role="img" aria-label="Placeholder QR code">' +
+      finder(0, 0) + finder(14, 0) + finder(0, 14) + out + "</svg>";
+  }
+
+  function renderTv() {
+    var show = '<div class="show">Now playing: sample episode</div>';
+    var notice;
+    if (!eligible() && !(s.enrolled)) {
+      notice = "";
+    } else if (s.enrolled) {
+      notice = "";
+    } else if (s.tvDismissed) {
+      notice = '<div class="pill">Benefit ends ' + fmt(endDate()) + "</div>";
+    } else {
+      notice = '<div class="notice"><h4>Your ' + esc(partnerName()) + " benefit ends " + fmt(endDate()) + "</h4>" +
+        '<p class="muted" style="margin:0">' + daysLeft() + " days left. Keep watching with a Peacock Direct plan. Your plan would start " + fmt(startDate()) + ".</p>" +
+        '<div class="row">' + qrSvg() + '<div class="muted" style="font-size:12px">Scan to continue on your phone.<br>Placeholder QR code.</div></div>' +
+        '<div class="row"><button id="tvScan" class="primary">Simulate scan</button><button id="tvDismiss">Dismiss and keep watching</button></div></div>';
+    }
+    $("stage").className = "stage";
+    $("stage").innerHTML = '<div class="tv">' + show + notice + "</div>";
+    $("caption").textContent = s.lapse === "withdrawn"
+      ? "Lapse signal withdrawn: no notice is shown (REQ 1, REQ 2 suppression)."
+      : s.enrolled
+        ? "Already enrolled: the notice is suppressed (REQ 2)."
+        : s.lapse === "noperm"
+          ? "No outreach permission: notices that depend on permission are held (REQ 2). Shown here for reference only."
+          : "REQ 4: personalized notice with a QR code to web enrollment. Users can dismiss and continue watching.";
+    if (s.lapse === "noperm") { /* still render notice above for reference; do not log send */ } else { noticeSent(); }
+    var d = $("tvDismiss"); if (d) d.addEventListener("click", function () { s.tvDismissed = true; log("notice.dismissed", "surface=tv"); render(); });
+    var sc = $("tvScan"); if (sc) sc.addEventListener("click", function () { log("tv.qr_scanned", "handoff=web_enrollment"); s.surface = "web_v02"; s.step = "offers"; renderSurfaceSeg(); render(); });
+  }
+
+  /* ---------- iap ---------- */
+  function renderIap() {
+    var toast = "";
+    if (eligible() && !s.iapDismissed) {
+      toast = '<div class="toast" role="status"><p>Your ' + esc(partnerName()) + " benefit ends " + fmt(endDate()) + ". Peacock access ends on this date.</p>" +
+        '<button id="iapDismiss">Dismiss</button></div>';
+    }
+    $("stage").className = "stage";
+    $("stage").innerHTML = '<div class="device"><div class="show">Now playing: sample episode</div>' + toast + "</div>";
+    $("caption").textContent = eligible()
+      ? "REQ 5: informational toast only. No Direct offer and no purchase CTA on IAP-restricted devices."
+      : "No toast is shown while the customer is enrolled or the lapse signal is withdrawn.";
+    noticeSent();
+    var d = $("iapDismiss"); if (d) d.addEventListener("click", function () { s.iapDismissed = true; log("notice.dismissed", "surface=iap"); render(); });
+  }
+
+  function render() {
+    if (isWebSurface(s.surface)) renderWeb();
+    else if (s.surface === "tv") renderTv();
+    else renderIap();
+  }
+
+  function renderSurfaceSeg() {
+    $("surfaceSeg").innerHTML = SURFACES.map(function (x) {
+      return '<button data-surface="' + x.id + '" class="' + (s.surface === x.id ? "active" : "") + '">' + x.label + "</button>";
+    }).join("");
+    Array.prototype.forEach.call($("surfaceSeg").querySelectorAll("button"), function (b) {
+      b.addEventListener("click", function () {
+        var next = b.getAttribute("data-surface");
+        if (next !== s.surface) {
+          s.surface = next;
+          if (isWebSurface(next)) s.step = "account";
+        }
+        renderSurfaceSeg();
+        render();
+      });
+    });
+  }
+
+  function syncControls() {
+    $("partner").value = s.partner; $("lapse").value = s.lapse; $("today").value = s.today;
+  }
+
+  $("partner").addEventListener("change", function () { s.partner = this.value; s.tvDismissed = false; s.iapDismissed = false; render(); });
+  $("lapse").addEventListener("change", function () {
+    s.lapse = this.value; s.tvDismissed = false; s.iapDismissed = false;
+    if (s.lapse === "withdrawn") log("entitlement.lapse_withdrawn", "partner=" + s.partner + " reminders=cancelled");
+    if (s.step !== "account" && s.lapse === "withdrawn") s.step = "account";
+    render();
+  });
+  $("today").addEventListener("change", function () { s.today = this.value; s.tvDismissed = false; s.iapDismissed = false; render(); });
+  $("reset").addEventListener("click", function () { s = fresh(); $("log").innerHTML = ""; syncControls(); renderSurfaceSeg(); log("entitlement.lapse_signal", "partner=comcast expected_end=2027-07-31"); render(); });
+
+  syncControls();
+  renderSurfaceSeg();
+  log("entitlement.lapse_signal", "partner=" + s.partner + " expected_end=" + PARTNERS[s.partner].end);
+  render();
+})();
+</script>
+</body>
+</html>
