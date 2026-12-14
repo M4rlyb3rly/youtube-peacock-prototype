@@ -667,6 +667,13 @@
     font-size: 17px; font-weight: 700; color: #141414; margin: 0 0 14px;
   }
   #stage .web-cbp .cbp-cards { display: flex; flex-direction: column; gap: 12px; }
+  #stage .web-cbp .cbp-offer-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  #stage .web-cbp .cbp-offer-wrap .cbp-plan { width: 100%; box-sizing: border-box; }
+  #stage .web-cbp .cbp-offer-tag {
+    display: inline-block; background: #f7d43a; color: #141414;
+    font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+    line-height: 1.2;
+  }
   #stage .web-cbp .cbp-plan {
     border: 1px solid #e2e2e2; border-radius: 6px; padding: 16px 18px; background: #fff;
   }
@@ -1272,7 +1279,7 @@
         : (p.id === "bridge"
           ? '<button type="button" class="cbp-choose" data-choose-plan="bridge">Choose New Plan</button>'
           : '<button type="button" class="cbp-choose">Choose New Plan</button>');
-      return '<div class="cbp-plan">' +
+      var cardHtml = '<div class="cbp-plan">' +
         '<div class="cbp-plan-top">' +
           '<div><div class="cbp-plan-name">' + esc(displayName) + '</div><div class="cbp-plan-price">' + priceHtml + '</div>' + activeBadge + '</div>' +
           btn +
@@ -1280,6 +1287,9 @@
         '<p class="cbp-plan-desc">' + p.desc + '</p>' +
         (p.fine ? '<p class="cbp-plan-fine">' + p.fine + '</p>' : '') +
       '</div>';
+      return p.id === "bridge"
+        ? '<div class="cbp-offer-wrap"><span class="cbp-offer-tag">Your offer</span>' + cardHtml + '</div>'
+        : cardHtml;
     }
 
     var faqs = [
