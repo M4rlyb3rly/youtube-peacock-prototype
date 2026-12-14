@@ -1270,10 +1270,11 @@
   function webChangeBasePlanV02() {
     function planCard(p) {
       var displayName = p.id === "bridge" ? "Premium Monthly Offer" : p.name;
-      var priceHtml = (p.was ? "<s>" + esc(p.was) + "</s>" : "") + esc(p.price + p.cadence);
+      var priceHtml = p.active
+        ? '<strong>' + (s.partner === "comcast" ? "Managed by Xfinity" : "Managed by Instacart") + '</strong>'
+        : ((p.was ? "<s>" + esc(p.was) + "</s>" : "") + esc(p.price + p.cadence));
       var activeBadge = p.active
-        ? '<div><span class="cbp-active-pill">Lapsing</span><div class="cbp-ends-text">Ends ' + fmt(endDate()) + '</div>' +
-          '<div class="cbp-ends-text">' + (s.partner === "comcast" ? "Billed by Xfinity" : "Billed by Instacart") + '</div></div>'
+        ? '<div><span class="cbp-active-pill">Lapsing</span><div class="cbp-ends-text">Ends ' + fmt(endDate()) + '</div></div>'
         : "";
       var btn = p.active
         ? '<button type="button" class="cbp-keep">Current Plan</button>'
