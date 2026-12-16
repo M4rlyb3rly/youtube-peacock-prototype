@@ -1007,7 +1007,7 @@
     var subTitle = "Premium Monthly";
     var subSub = s.partner === "comcast" ? "Billed by Xfinity" : (s.lapse === "withdrawn" ? "Active" : "Billed by Instacart");
 
-    var promoModule = s.enrolled ? "" : (
+    var promoModule = (s.enrolled || (isSkipPp() && s.partner === "comcast")) ? "" : (
       '<div class="promo-grid">' +
       '<div class="promo" data-go="offers" role="button" tabindex="0"><span class="ptag">' + (s.partner === "comcast" ? "50% off" : "Your benefit ends") + '</span><h5>Keep streaming Peacock</h5>' +
       "<p>Watch TV, movies, sports &amp; more, with ads.</p>" +
