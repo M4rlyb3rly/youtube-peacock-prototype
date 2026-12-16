@@ -991,17 +991,19 @@
     var enrolledOffer = selectedOffer();
     var enrolledLabel = enrolledOffer.title || enrolledOffer.name;
     var banner = "";
-    if (s.enrolled) {
-      banner = promoBanner("<strong>Direct plan scheduled</strong>" + esc(enrolledLabel) + " starts " + fmt(startDate()) +
-        ". No charge until then." + (enrolledOffer.months ? " Discount applies for " + enrolledOffer.months + " months." : ""), "");
-    } else if (s.lapse === "lapsing") {
-      banner = promoBanner("<strong>Your " + esc(partnerName()) + " benefit ends " + fmt(endDate()) + "</strong>" +
-        daysLeft() + " days left. Bridge offer: 50% off for 3 months.",
-        '<button class="primary" data-go="' + nextStep + '">Keep Peacock</button>');
-    } else if (s.lapse === "noperm") {
-      banner = promoBanner("<strong>Your " + esc(partnerName()) + " benefit ends " + fmt(endDate()) + "</strong>" +
-        "We cannot send reminders, but you can continue here.",
-        '<button class="primary" data-go="' + nextStep + '">Keep Peacock</button>');
+    if (s.partner !== "instacart") {
+      if (s.enrolled) {
+        banner = promoBanner("<strong>Direct plan scheduled</strong>" + esc(enrolledLabel) + " starts " + fmt(startDate()) +
+          ". No charge until then." + (enrolledOffer.months ? " Discount applies for " + enrolledOffer.months + " months." : ""), "");
+      } else if (s.lapse === "lapsing") {
+        banner = promoBanner("<strong>Your " + esc(partnerName()) + " benefit ends " + fmt(endDate()) + "</strong>" +
+          daysLeft() + " days left. Bridge offer: 50% off for 3 months.",
+          '<button class="primary" data-go="' + nextStep + '">Keep Peacock</button>');
+      } else if (s.lapse === "noperm") {
+        banner = promoBanner("<strong>Your " + esc(partnerName()) + " benefit ends " + fmt(endDate()) + "</strong>" +
+          "We cannot send reminders, but you can continue here.",
+          '<button class="primary" data-go="' + nextStep + '">Keep Peacock</button>');
+      }
     }
 
     var subTitle = "Premium Monthly";
