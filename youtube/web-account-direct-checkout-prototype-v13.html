@@ -1073,7 +1073,7 @@
     var enrolledLabel = enrolledOffer.title || enrolledOffer.name;
     var banner = "";
     var inlineTab = s.surface === INLINE_SURFACE;
-    if (inlineTab || s.partner !== "instacart") {
+    if (inlineTab || s.enrolled || s.partner !== "instacart") {
       if (s.enrolled) {
         banner = promoBanner("<strong>Direct plan scheduled</strong>" + esc(enrolledLabel) + " starts " + fmt(startDate()) +
           ". No charge until then." + (enrolledOffer.months ? " Discount applies for " + enrolledOffer.months + " months." : ""), "");
@@ -1328,7 +1328,7 @@
           '<div class="succ-field-label">Your Peacock Subscription</div>' +
           '<p class="succ-plan-name">Premium Monthly</p>' +
           '<p class="succ-plan-price"><s>$12.99</s>$5.49/month</p>' +
-          '<p class="succ-plan-sub">Your subscription starts ' + fmt(startDate()) + '</p>' +
+          '<p class="succ-plan-sub">' + (s.partner === "instacart" ? "You are set for " : "Your subscription starts ") + fmt(startDate()) + '</p>' +
           '<div class="succ-actions">' +
             '<button class="succ-cta" id="startWatchingBtn">Start Watching Peacock</button>' +
           '</div>' +
