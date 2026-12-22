@@ -884,8 +884,9 @@
   var CHEV_RIGHT = '<span class="chev"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
   var CHEV_DOWN = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var SURFACES = [
-    { id: "web_v02",     label: "Web account v02" },
+    { id: "web_v02",     label: "Web Account with PP" },
     { id: "web_skip_pp", label: "Web Account-No PP" },
+    { id: "web_skip_pp_inline", label: "Web Account-No PP+ Inline banner" },
     { id: "tv",          label: "Non-IAP TV" },
     { id: "iap",         label: "IAP device" }
   ];
@@ -899,6 +900,11 @@
     };
   }
   s = fresh();
+
+  /* The inline-banner tab keeps its own state; all other tabs share one. */
+  var INLINE_SURFACE = "web_skip_pp_inline";
+  function freshInline() { var st = fresh(); st.surface = INLINE_SURFACE; return st; }
+  var sharedState = s, inlineState = freshInline();
 
   var $ = function (id) { return document.getElementById(id); };
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -917,9 +923,10 @@
   function daysLeft() { return parseInt(s.today, 10); }
   function partnerName() { return PARTNERS[s.partner].name; }
   function eligible() { return s.lapse === "lapsing" && !s.enrolled; }
-  function isWebSurface(id) { return id === "web_v02" || id === "web_skip_pp"; }
-  function isSkipPp() { return s.surface === "web_skip_pp"; }
-  function usesDirectCheckoutScreens() { return s.surface === "web_skip_pp" || s.surface === "web_v02"; }
+  function isWebSurface(id) { return id === "web_v02" || id === "web_skip_pp" || id === INLINE_SURFACE; }
+  function isSkipPp() { return s.surface === "web_skip_pp" || s.surface === INLINE_SURFACE; }
+  function captionName(name) { return s.surface === INLINE_SURFACE ? "Web Account-No PP+ Inline banner" : name; }
+  function usesDirectCheckoutScreens() { return isSkipPp() || s.surface === "web_v02"; }
   function selectedOffer() {
     if (isSkipPp()) return BRIDGE_DIRECT;
     if (s.surface === "web_v02") {
@@ -1348,7 +1355,7 @@
     if (s.step === "offers") {
       $("stage").innerHTML = '<div class="browser"><div class="browser-bar">account.example.com/change-plan</div>' +
         webChangeBasePlanV02() + "</div>";
-      $("caption").textContent = (s.surface === "web_v02" ? "Web account v02" : "Web Account-No PP") + " — Change Plan: exits Account into standalone plan selection with Bridge offer 50% off at the top of Monthly Plans.";
+      $("caption").textContent = captionName(s.surface === "web_v02" ? "Web account v02" : "Web Account-No PP") + " — Change Plan: exits Account into standalone plan selection with Bridge offer 50% off at the top of Monthly Plans.";
       noticeSent();
       bindWeb();
       return;
@@ -1356,7 +1363,7 @@
     if (usesDirectCheckoutScreens() && s.step === "signin") {
       $("stage").innerHTML = '<div class="browser"><div class="browser-bar">account.example.com/signin</div>' +
         webSignInPage() + "</div>";
-      $("caption").textContent = (s.surface === "web_v02" ? "Web account v02" : "Web Account-Direct to Checkout") + " Sign in: verifies credentials before taking the customer directly to Checkout.";
+      $("caption").textContent = captionName(s.surface === "web_v02" ? "Web account v02" : "Web Account-Direct to Checkout") + " Sign in: verifies credentials before taking the customer directly to Checkout.";
       noticeSent();
       bindWeb();
       return;
@@ -1365,7 +1372,7 @@
     if (usesDirectCheckoutScreens() && s.step === "done") {
       $("stage").innerHTML = '<div class="browser"><div class="browser-bar">account.example.com/checkout/success</div>' +
         webSuccessPage() + "</div>";
-      $("caption").textContent = (s.surface === "web_v02" ? "Web account v02" : "Web Account-Direct to Checkout") + " Success screen: confirms Bridge offer 50% off Direct enrollment and routes the user to start watching Peacock.";
+      $("caption").textContent = captionName(s.surface === "web_v02" ? "Web account v02" : "Web Account-Direct to Checkout") + " Success screen: confirms Bridge offer 50% off Direct enrollment and routes the user to start watching Peacock.";
       noticeSent();
       bindWeb();
       return;
@@ -1374,7 +1381,7 @@
     if (usesDirectCheckoutScreens() && s.step === "checkout") {
       $("stage").innerHTML = '<div class="browser"><div class="browser-bar">account.example.com/checkout</div>' +
         webCheckout() + "</div>";
-      $("caption").textContent = (s.surface === "web_v02" ? "Web account v02" : "Web Account-Direct to Checkout") + ": Payment Details checkout with Bridge offer 50% off ($4.00/month for 3 months). Billing starts after the partner entitlement ends.";
+      $("caption").textContent = captionName(s.surface === "web_v02" ? "Web account v02" : "Web Account-Direct to Checkout") + ": Payment Details checkout with Bridge offer 50% off ($4.00/month for 3 months). Billing starts after the partner entitlement ends.";
       noticeSent();
       bindWeb();
       return;
@@ -1385,7 +1392,7 @@
     $("stage").innerHTML = '<div class="browser"><div class="browser-bar">account.example.com/account</div>' +
       '<div class="web">' + webHeader() + '<div class="web-body">' + body + "</div></div></div>";
     $("caption").textContent = isSkipPp()
-      ? "Web Account-Direct to Checkout: skips plan selection and goes directly to checkout with Bridge offer 50% off ($4.00/month for 3 months). Billing starts after the partner entitlement ends."
+      ? captionName("Web Account-Direct to Checkout") + ": skips plan selection and goes directly to checkout with Bridge offer 50% off ($4.00/month for 3 months). Billing starts after the partner entitlement ends."
       : "REQs 3, 6, 7: expiry date, eligible offer, enrollment CTA. Customer authorizes in advance; billing starts after the partner entitlement ends.";
     noticeSent();
     bindWeb();
@@ -1554,7 +1561,9 @@
       b.addEventListener("click", function () {
         var next = b.getAttribute("data-surface");
         if (next !== s.surface) {
+          s = next === INLINE_SURFACE ? inlineState : sharedState;
           s.surface = next;
+          syncControls();
           if (isWebSurface(next)) s.step = "account";
         }
         renderSurfaceSeg();
@@ -1575,7 +1584,7 @@
     render();
   });
   $("today").addEventListener("change", function () { s.today = this.value; s.tvDismissed = false; s.iapDismissed = false; render(); });
-  $("reset").addEventListener("click", function () { s = fresh(); $("log").innerHTML = ""; syncControls(); renderSurfaceSeg(); log("entitlement.lapse_signal", "partner=comcast expected_end=2027-07-31"); render(); });
+  $("reset").addEventListener("click", function () { s = sharedState = fresh(); inlineState = freshInline(); $("log").innerHTML = ""; syncControls(); renderSurfaceSeg(); log("entitlement.lapse_signal", "partner=comcast expected_end=2027-07-31"); render(); });
 
   syncControls();
   renderSurfaceSeg();
