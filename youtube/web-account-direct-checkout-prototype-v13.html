@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="gate-locked">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -736,8 +736,82 @@
     #stage .web-cbp .cbp-body { grid-template-columns: 1fr; padding: 20px; }
   }
 </style>
+<style>
+  /* ---------- access gate ---------- */
+  html.gate-locked .layout { display: none; }
+  .gate { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .gate-card { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  .gate-card label { display: block; margin: 18px 0 12px; font-size: 12px; color: var(--muted); }
+  .gate-card input {
+    width: 100%; margin-top: 4px; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit; font-size: 16px;
+  }
+  .gate-card input[aria-invalid=true] { border-color: #ff8a80; }
+  .gate-card button { width: 100%; }
+  .gate-error { color: #ff8a80; font-size: 12px; margin: 0 0 12px; }
+</style>
 </head>
 <body>
+<div class="gate" id="gate">
+  <form class="gate-card" id="gateForm">
+    <h1>Prototype access</h1>
+    <p class="sub">Enter the password to view this prototype.</p>
+    <label>Password
+      <input type="password" id="gateInput" autocomplete="current-password" autofocus aria-describedby="gateError">
+    </label>
+    <p class="gate-error" id="gateError" role="alert" hidden>Incorrect password. Try again.</p>
+    <button type="submit" class="primary">Unlock</button>
+  </form>
+</div>
+<script>
+/* Casual access gate only: the page source is still readable. Asks on every load.
+   SHA-256 is inlined because crypto.subtle is unavailable on some local file previews. */
+(function () {
+  var HASH = "c942547c90b54889f416dc9f4336f6d18a161d05e1e78ad3604ebe155666f8ee";
+  function sha256(text) {
+    var bytes = unescape(encodeURIComponent(text)), K = [], H = [], words = [], n = 2, i, j;
+    function frac(x) { return ((x - Math.floor(x)) * 4294967296) | 0; }
+    function rotr(x, r) { return (x >>> r) | (x << (32 - r)); }
+    while (K.length < 64) {
+      for (i = 2; i * i <= n && n % i; i++) {}
+      if (i * i > n) { if (H.length < 8) H.push(frac(Math.pow(n, 1 / 2))); K.push(frac(Math.pow(n, 1 / 3))); }
+      n++;
+    }
+    var len = bytes.length, total = (((len + 8) >> 6) + 1) * 16;
+    for (i = 0; i < total; i++) words[i] = 0;
+    for (i = 0; i < len; i++) words[i >> 2] |= bytes.charCodeAt(i) << (24 - (i % 4) * 8);
+    words[len >> 2] |= 0x80 << (24 - (len % 4) * 8);
+    words[total - 1] = len * 8;
+    for (i = 0; i < total; i += 16) {
+      var w = words.slice(i, i + 16), v = H.slice();
+      for (j = 0; j < 64; j++) {
+        if (j > 15) {
+          var a = w[j - 15], b = w[j - 2];
+          w[j] = (w[j - 16] + (rotr(a, 7) ^ rotr(a, 18) ^ (a >>> 3)) + w[j - 7] + (rotr(b, 17) ^ rotr(b, 19) ^ (b >>> 10))) | 0;
+        }
+        var t1 = (v[7] + (rotr(v[4], 6) ^ rotr(v[4], 11) ^ rotr(v[4], 25)) + ((v[4] & v[5]) ^ (~v[4] & v[6])) + K[j] + w[j]) | 0;
+        var t2 = ((rotr(v[0], 2) ^ rotr(v[0], 13) ^ rotr(v[0], 22)) + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]))) | 0;
+        v = [(t1 + t2) | 0, v[0], v[1], v[2], (v[3] + t1) | 0, v[4], v[5], v[6]];
+      }
+      for (j = 0; j < 8; j++) H[j] = (H[j] + v[j]) | 0;
+    }
+    return H.map(function (x) { return ("0000000" + (x >>> 0).toString(16)).slice(-8); }).join("");
+  }
+  var gate = document.getElementById("gate"), input = document.getElementById("gateInput"), error = document.getElementById("gateError");
+  document.getElementById("gateForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (sha256(input.value) === HASH) {
+      gate.parentNode.removeChild(gate);
+      document.documentElement.classList.remove("gate-locked");
+      return;
+    }
+    error.hidden = false;
+    input.setAttribute("aria-invalid", "true");
+    input.select();
+  });
+  input.addEventListener("input", function () { error.hidden = true; input.removeAttribute("aria-invalid"); });
+})();
+</script>
 <div class="layout">
   <aside>
     <h1>Prototype controls</h1>
